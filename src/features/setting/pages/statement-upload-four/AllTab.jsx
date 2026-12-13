@@ -33,6 +33,7 @@ import FilterBar from "./FilterBar";
 import AllRow from "./AllRow";
 import ApproveModal from "./modals/ApproveModal";
 import DeleteRowModal from "./modals/DeleteRowModal";
+import DeleteBankingRowModal from "./modals/DeleteBankingRowModal";
 import DisapproveModal from "./modals/DisapproveModal";
 import DetailsSheet from "./DetailsSheet";
 import {
@@ -77,6 +78,7 @@ export default function AllTab({
   });
   const [approveTarget, setApproveTarget] = useState(null);
   const [deleteRowTarget, setDeleteRowTarget] = useState(null);
+  const [deleteBankingTarget, setDeleteBankingTarget] = useState(null);
   const [disapproveTarget, setDisapproveTarget] = useState(null);
   const [approvingRowId, setApprovingRowId] = useState(null);
   const [rematchingRowId, setRematchingRowId] = useState(null);
@@ -277,15 +279,26 @@ export default function AllTab({
     });
   };
 
-  const handleDeleteRowClick = (row) =>
+  const handleDeleteRowClick = (row) => {
+    if (row.SOURCE_TYPE === "BANKING") {
+      setDeleteBankingTarget({
+        stagingId: row.STAGING_ID,
+        description: row.DESCRIPTION,
+      });
+      return;
+    }
     setDeleteRowTarget({
       stagingId: row.STAGING_ID,
       description: row.DESCRIPTION,
     });
+  };
   const confirmDeleteRow = (stagingId) => {
     setDeletingRowId(stagingId);
     deleteStagingRowMutation.mutate(stagingId, {
-      onSuccess: () => setDeleteRowTarget(null),
+      onSuccess: () => {
+        setDeleteRowTarget(null);
+        setDeleteBankingTarget(null);
+      },
       onSettled: () => setDeletingRowId(null),
     });
   };
@@ -729,6 +742,12 @@ export default function AllTab({
       <DeleteRowModal
         target={deleteRowTarget}
         onCancel={() => setDeleteRowTarget(null)}
+        onConfirm={confirmDeleteRow}
+        isPending={deleteStagingRowMutation.isPending}
+      />
+      <DeleteBankingRowModal
+        target={deleteBankingTarget}
+        onCancel={() => setDeleteBankingTarget(null)}
         onConfirm={confirmDeleteRow}
         isPending={deleteStagingRowMutation.isPending}
       />

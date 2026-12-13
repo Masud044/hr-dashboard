@@ -275,13 +275,16 @@ const AllRow = React.memo(function AllRow({
                 </Tooltip>
               )}
 
-              {r.SOURCE_TYPE === "NON_BANKING" && (
+              {(r.SOURCE_TYPE === "NON_BANKING" ||
+                r.SOURCE_TYPE === "BANKING") && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
                       size="icon"
                       onClick={() => onDeleteRowClick(r)}
-                      disabled={!canDelete}
+                      disabled={
+                        isApproving || isRematching || isDeleting || !canDelete
+                      }
                       aria-label="Delete"
                       className="h-7 w-7 rounded-full bg-destructive dark:bg-destructive/70 hover:bg-destructive/80 dark:hover:bg-destructive/90 text-destructive-foreground"
                     >
