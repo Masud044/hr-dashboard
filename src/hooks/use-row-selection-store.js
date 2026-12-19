@@ -14,6 +14,11 @@ export const useRowSelectionStore = create((set) => ({
       },
     })),
 
+  setSelected: (scope, id) =>
+    set((state) => ({
+      selected: { ...state.selected, [scope]: id },
+    })),
+
   clear: (scope) =>
     set((state) => ({
       selected: { ...state.selected, [scope]: null },
