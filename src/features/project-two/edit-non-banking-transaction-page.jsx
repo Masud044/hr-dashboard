@@ -1,6 +1,6 @@
 // src/features/project-two/edit-non-banking-transaction-page.jsx
 import React, { useEffect, useMemo, useState, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { toast } from "react-toastify";
@@ -10,6 +10,7 @@ import {
   Save,
   UploadCloud,
   FileStack,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -319,7 +320,13 @@ function InvoiceSection({ txnId, readOnly }) {
 export function EditNonBankingTransactionPage() {
   const { id: projectId, txnId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+
+  const goBackToReport = () =>
+    navigate(`/dashboard/projects/${projectId}/report`, {
+      state: location.state || undefined,
+    });
   const canEdit = useHasPermission("PROJECT_STATEMENT_EDIT");
 
   const [form, setForm] = useState(null);
@@ -374,7 +381,7 @@ export function EditNonBankingTransactionPage() {
       toast.success("Transaction updated.");
       queryClient.invalidateQueries({ queryKey: ["projectReport", projectId] });
       queryClient.invalidateQueries({ queryKey: ["statementMain"] });
-      navigate(`/dashboard/projects/${projectId}/report`);
+      goBackToReport();
     },
     onError: (err) => toast.error(err.response?.data?.message || "Failed to update transaction."),
   });
@@ -435,7 +442,7 @@ export function EditNonBankingTransactionPage() {
           <h2 className="font-display font-semibold text-base text-foreground">
             Edit Non-Banking Transaction
           </h2>
-          <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+          <Button variant="outline" size="sm" onClick={goBackToReport}>
             <ArrowLeft size={16} className="mr-1" /> Back
           </Button>
         </div>
@@ -558,7 +565,7 @@ export function EditNonBankingTransactionPage() {
           </div>
         </div>
 
-        <div className="mt-5">
+        <div className="mt-5 flex items-center gap-2">
           <Button
             onClick={handleSave}
             disabled={!canEdit || saveMutation.isPending}
@@ -570,6 +577,15 @@ export function EditNonBankingTransactionPage() {
             ) : (
               <><Save size={14} className="mr-1" /> Save Changes</>
             )}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={goBackToReport}
+            className="rounded-full"
+          >
+            <X size={14} className="mr-1" /> Cancel
           </Button>
         </div>
       </div>

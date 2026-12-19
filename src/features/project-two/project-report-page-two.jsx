@@ -5053,7 +5053,7 @@
 
 // src\features\project-two\project-report-page-two.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import {
@@ -5116,6 +5116,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useHasPermission } from "@/hooks/use-permission";
 import { useRowSelectionStore } from "@/hooks/use-row-selection-store";
+import { formatDateWithDay } from "@/lib/utils";
 
 const url = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
 
@@ -5202,12 +5203,7 @@ function LineFiles({ line, onUpload, onDelete, busy }) {
 }
 
 // ── formatters ────────────────────────────────────────────────────────────────
-const fmtDate = (val) => {
-  if (!val) return "—";
-  const d = new Date(val);
-  if (isNaN(d.getTime())) return "—";
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-};
+const fmtDate = (val) => formatDateWithDay(val);
 
 const fmtAmount = (amt) => {
   if (amt == null) return "—";
@@ -5261,15 +5257,30 @@ function SortableHeader({ column, children, align = "left" }) {
 export function ProjectReportPageTwo() {
   const { id: projectId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const canEdit = useHasPermission("PROJECT_STATEMENT_EDIT");
-  const handleEditNonBanking = (txnId) =>
-    navigate(
-      `/dashboard/projects/${projectId}/report/non-banking/${txnId}/edit`,
-    );
 
   const [activeTab, setActiveTab] = useState("byContractor"); // "transactions" | "byContractor"
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const tableRef = useRef(null);
+
+  const handleEditNonBanking = (txnId, rowKey) =>
+    navigate(
+      `/dashboard/projects/${projectId}/report/non-banking/${txnId}/edit`,
+      {
+        state: {
+          returnTab: activeTabRef.current,
+          returnScrollY: window.scrollY,
+          focusRowKey: rowKey,
+          returnPageIndex:
+            tableRef.current?.getState()?.pagination?.pageIndex ?? 0,
+        },
+      },
+    );
+
   const [sorting, setSorting] = useState([{ id: "TXN_DATE", desc: true }]);
   const workerSectionRef = useRef(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -5304,6 +5315,7 @@ export function ProjectReportPageTwo() {
     (s) => s.selected[SELECTION_SCOPE] ?? null,
   );
   const toggleRow = useRowSelectionStore((s) => s.toggle);
+  const setSelectedRow = useRowSelectionStore((s) => s.setSelected);
 
   // Clicks inside interactive children (Edit, Invoice, Status select ...) must not select.
   const isInteractiveTarget = (e) =>
@@ -5764,27 +5776,6 @@ export function ProjectReportPageTwo() {
   const columns = useMemo(
     () => [
       {
-        accessorKey: "P_NAME",
-        header: () => (
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Project
-          </span>
-        ),
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <div className="flex flex-col gap-0.5 max-w-[180px]">
-              {r.P_ID != null && (
-                <span className="w-fit text-[10px] font-semibold text-muted-foreground">
-                  ID: {r.P_ID}
-                </span>
-              )}
-              <WrappedName name={r.P_NAME} maxChars={70} />
-            </div>
-          );
-        },
-      },
-      {
         accessorKey: "CONTRACTOR_NAME",
         header: () => (
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -5866,19 +5857,6 @@ export function ProjectReportPageTwo() {
         ),
       },
       {
-        accessorKey: "MATCHED_ADDRESS",
-        header: () => (
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Matched Address
-          </span>
-        ),
-        cell: ({ getValue }) => (
-          <div className="max-w-[150px]">
-            <WrappedName name={getValue()} className="text-primary" />
-          </div>
-        ),
-      },
-      {
         accessorKey: "SOURCE_TYPE",
         header: () => (
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -5925,7 +5903,7 @@ export function ProjectReportPageTwo() {
         ),
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="min-w-[160px]">
+          <div className="min-w-[110px]">
             <InvoiceCell
               parentType="main"
               parentId={row.original.TXN_ID}
@@ -5948,7 +5926,9 @@ export function ProjectReportPageTwo() {
                   size="icon"
                   variant="ghost"
                   disabled={!canEdit}
-                  onClick={() => handleEditNonBanking(r.TXN_ID)}
+                  onClick={() =>
+                    handleEditNonBanking(r.TXN_ID, `t-${r.TXN_ID}`)
+                  }
                   aria-label="Edit"
                   className="h-7 w-7 rounded-full"
                 >
@@ -5974,6 +5954,45 @@ export function ProjectReportPageTwo() {
     autoResetPageIndex: false,
     state: { sorting },
   });
+  tableRef.current = table;
+
+  // Restore tab, page, scroll position and row highlight when returning from edit.
+  useEffect(() => {
+    if (isLoading) return;
+    const state = location.state;
+    if (!state || (!state.focusRowKey && state.returnScrollY == null)) return;
+
+    if (state.returnTab) setActiveTab(state.returnTab);
+    if (
+      state.returnTab === "transactions" &&
+      typeof state.returnPageIndex === "number"
+    ) {
+      table.setPageIndex(state.returnPageIndex);
+    }
+    setSelectedRow(SELECTION_SCOPE, state.focusRowKey);
+
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        window.scrollTo({
+          top: state.returnScrollY ?? 0,
+          behavior: "instant",
+        });
+        if (state.focusRowKey) {
+          const el = document.querySelector(
+            `[data-row-key="${state.focusRowKey}"]`,
+          );
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.top < 0 || rect.bottom > window.innerHeight) {
+              el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+          }
+        }
+      }),
+    );
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, isLoading]);
 
   const hasData = rows.length > 0 || workerLogs.length > 0;
 
@@ -6201,7 +6220,7 @@ export function ProjectReportPageTwo() {
         {activeTab === "transactions" && (
           <div className="border border-border rounded-md overflow-hidden">
             <div className="overflow-x-auto">
-              <Table className="min-w-[1200px] ">
+              <Table className="w-full">
                 <TableHeader>
                   {table.getHeaderGroups().map((group) => (
                     <TableRow
@@ -6209,7 +6228,7 @@ export function ProjectReportPageTwo() {
                       className="border-b border-border bg-muted/30"
                     >
                       {group.headers.map((header) => (
-                        <TableHead key={header.id} className="px-4 py-3">
+                        <TableHead key={header.id} className="px-2.5 py-2">
                           {header.isPlaceholder
                             ? null
                             : flexRender(
@@ -6251,6 +6270,7 @@ export function ProjectReportPageTwo() {
                       return (
                         <TableRow
                           key={row.id}
+                          data-row-key={rowKey}
                           tabIndex={0}
                           aria-selected={isSelected}
                           onClick={handleRowClick(rowKey)}
@@ -6266,7 +6286,7 @@ export function ProjectReportPageTwo() {
                           {row.getVisibleCells().map((cell, cellIndex) => (
                             <TableCell
                               key={cell.id}
-                              className={`px-4 py-2.5 align-middle ${
+                              className={`px-2.5 py-2 align-middle ${
                                 cellIndex === 0 ? firstCellClass(isSelected) : ""
                               }`}
                             >
@@ -6310,6 +6330,52 @@ export function ProjectReportPageTwo() {
               </div>
             ) : (
               <>
+                {contractorGroups.length > 1 && (
+                  <div
+                    aria-label="Jump to contractor"
+                    className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/30 p-2.5"
+                  >
+                    {contractorGroups.map((group) => {
+                      const key = group.contractorId ?? "none";
+                      const name = group.contractorName.trim();
+                      const isActive = activeJumpKey === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          title={name}
+                          onClick={() => {
+                            setActiveJumpKey(key);
+                            document
+                              .getElementById(`contractor-${key}`)
+                              ?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "start",
+                              });
+                          }}
+                          aria-current={isActive ? "true" : undefined}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                            isActive
+                              ? "bg-selected border-selected-border font-semibold text-foreground shadow-2xs"
+                              : "bg-card border-border text-foreground hover:border-primary/40 hover:bg-accent"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
+                            style={{ backgroundColor: getAvatarColor(name) }}
+                          >
+                            {getInitials(name)}
+                          </span>
+                          <span className="max-w-[200px] truncate">{name}</span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            {group.rows.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {contractorGroups.map((group) => {
                   const key = group.contractorId ?? "none";
                   const visibleRows = group.rows;
@@ -6455,34 +6521,34 @@ export function ProjectReportPageTwo() {
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-sm min-w-[900px]">
+                          <table className="w-full text-sm">
                             <thead className="bg-muted/20 border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider">
                               <tr>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Date
                                 </th>
-                                <th className="px-4 py-2.5 text-right font-semibold">
+                                <th className="px-2.5 py-2 text-right font-semibold">
                                   Received
                                 </th>
-                                <th className="px-4 py-2.5 text-right font-semibold">
+                                <th className="px-2.5 py-2 text-right font-semibold">
                                   Payment
                                 </th>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Description
                                 </th>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Source
                                 </th>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Remarks
                                 </th>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Approved
                                 </th>
-                                <th className="px-4 py-2.5 text-left font-semibold">
+                                <th className="px-2.5 py-2 text-left font-semibold">
                                   Invoice
                                 </th>
-                                <th className="px-4 py-2.5"></th>
+                                <th className="px-2.5 py-2"></th>
                               </tr>
                             </thead>
                             <tbody>
@@ -6492,6 +6558,7 @@ export function ProjectReportPageTwo() {
                                 return (
                                   <tr
                                     key={r.TXN_ID}
+                                    data-row-key={rowKey}
                                     tabIndex={0}
                                     aria-selected={isSelected}
                                     onClick={handleRowClick(rowKey)}
@@ -6499,44 +6566,44 @@ export function ProjectReportPageTwo() {
                                     className={rowStateClass(isSelected, idx)}
                                   >
                                     <td
-                                      className={`px-4 py-2.5 whitespace-nowrap font-medium text-foreground text-sm ${firstCellClass(
+                                      className={`px-2.5 py-2 whitespace-nowrap font-medium text-foreground text-sm ${firstCellClass(
                                         isSelected,
                                       )}`}
                                     >
                                       {fmtDate(r.TXN_DATE)}
                                     </td>
-                                    <td className="px-4 py-2.5 text-right font-semibold text-[#10B981] whitespace-nowrap text-sm">
+                                    <td className="px-2.5 py-2 text-right font-semibold text-[#10B981] whitespace-nowrap text-sm">
                                       {r.DEBIT != null ? fmtAmount(r.DEBIT) : "—"}
                                     </td>
-                                    <td className="px-4 py-2.5 text-right font-semibold text-destructive whitespace-nowrap text-sm">
+                                    <td className="px-2.5 py-2 text-right font-semibold text-destructive whitespace-nowrap text-sm">
                                       {r.CREDIT != null
                                         ? fmtAmount(r.CREDIT)
                                         : "—"}
                                     </td>
-                                    <td className="px-4 py-2.5 max-w-[220px] text-foreground text-sm break-words">
+                                    <td className="px-2.5 py-2 max-w-[220px] text-foreground text-sm break-words">
                                       {r.DESCRIPTION}
                                     </td>
-                                    <td className="px-4 py-2.5">
+                                    <td className="px-2.5 py-2">
                                       <SourceBadge row={r} />
                                     </td>
-                                    <td className="px-4 py-2.5 text-foreground text-sm">
+                                    <td className="px-2.5 py-2 text-foreground text-sm">
                                       {r.REMARKS || (
                                         <span className="text-muted-foreground italic">
                                           —
                                         </span>
                                       )}
                                     </td>
-                                    <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground text-sm">
+                                    <td className="px-2.5 py-2 whitespace-nowrap text-muted-foreground text-sm">
                                       {fmtDate(r.APPROVED_DATE)}
                                     </td>
-                                    <td className="px-4 py-2.5 min-w-[160px]">
+                                    <td className="px-2.5 py-2 min-w-[110px]">
                                       <InvoiceCell
                                         parentType="main"
                                         parentId={r.TXN_ID}
                                         readOnly
                                       />
                                     </td>
-                                    <td className="px-4 py-2.5">
+                                    <td className="px-2.5 py-2">
                                       {r.SOURCE_TYPE === "NON_BANKING" &&
                                         canEdit && (
                                           <Tooltip>
@@ -6546,7 +6613,10 @@ export function ProjectReportPageTwo() {
                                                 variant="ghost"
                                                 disabled={!canEdit}
                                                 onClick={() =>
-                                                  handleEditNonBanking(r.TXN_ID)
+                                                  handleEditNonBanking(
+                                                    r.TXN_ID,
+                                                    `c-${r.TXN_ID}`,
+                                                  )
                                                 }
                                                 aria-label="Edit"
                                                 className="h-7 w-7 rounded-full"
@@ -6672,28 +6742,28 @@ export function ProjectReportPageTwo() {
                       <table className="w-full text-sm min-w-[800px]">
                         <thead className="bg-muted/20 border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider">
                           <tr>
-                            <th className="px-4 py-2.5 text-left font-semibold">
+                            <th className="px-2.5 py-2 text-left font-semibold">
                               Worker
                             </th>
-                            <th className="px-4 py-2.5 text-left font-semibold">
+                            <th className="px-2.5 py-2 text-left font-semibold">
                               Date
                             </th>
-                            <th className="px-4 py-2.5 text-left font-semibold">
+                            <th className="px-2.5 py-2 text-left font-semibold">
                               Basis
                             </th>
-                            <th className="px-4 py-2.5 text-left font-semibold">
+                            <th className="px-2.5 py-2 text-left font-semibold">
                               Remarks
                             </th>
-                            <th className="px-4 py-2.5 text-right font-semibold">
+                            <th className="px-2.5 py-2 text-right font-semibold">
                               Hours
                             </th>
-                            <th className="px-4 py-2.5 text-right font-semibold">
+                            <th className="px-2.5 py-2 text-right font-semibold">
                               Days
                             </th>
-                            <th className="px-4 py-2.5 text-right font-semibold">
+                            <th className="px-2.5 py-2 text-right font-semibold">
                               Rate
                             </th>
-                            <th className="px-4 py-2.5 text-right font-semibold">
+                            <th className="px-2.5 py-2 text-right font-semibold">
                               Amount
                             </th>
                           </tr>
@@ -6712,7 +6782,7 @@ export function ProjectReportPageTwo() {
                                 className={rowStateClass(isSelected, idx)}
                               >
                                 <td
-                                  className={`px-4 py-2.5 ${firstCellClass(
+                                  className={`px-2.5 py-2 ${firstCellClass(
                                     isSelected,
                                   )}`}
                                 >
@@ -6722,35 +6792,35 @@ export function ProjectReportPageTwo() {
                                     maxLines={1}
                                   />
                                 </td>
-                                <td className="px-4 py-2.5 whitespace-nowrap text-sm">
+                                <td className="px-2.5 py-2 whitespace-nowrap text-sm">
                                   {fmtDate(w.ATTENDANCE_DATE)}
                                 </td>
-                                <td className="px-4 py-2.5">
+                                <td className="px-2.5 py-2">
                                   <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground">
                                     {w.CALC_BASIS}
                                   </span>
                                 </td>
-                                <td className="px-4 py-2.5 text-foreground text-sm">
+                                <td className="px-2.5 py-2 text-foreground text-sm">
                                   {w.REMARKS || (
                                     <span className="text-muted-foreground italic">
                                       —
                                     </span>
                                   )}
                                 </td>
-                                <td className="px-4 py-2.5 text-right text-sm">
+                                <td className="px-2.5 py-2 text-right text-sm">
                                   {fmtHours(w.HOURS_WORKED)}
                                 </td>
-                                <td className="px-4 py-2.5 text-right text-sm">
+                                <td className="px-2.5 py-2 text-right text-sm">
                                   {w.DAYS_WORKED ?? "—"}
                                 </td>
-                                <td className="px-4 py-2.5 text-right text-sm">
+                                <td className="px-2.5 py-2 text-right text-sm">
                                   {fmtAmount(
                                     w.CALC_BASIS === "HOUR"
                                       ? w.RATE_PER_HOUR
                                       : w.RATE_PER_DAY,
                                   )}
                                 </td>
-                                <td className="px-4 py-2.5 text-right text-sm font-semibold">
+                                <td className="px-2.5 py-2 text-right text-sm font-semibold">
                                   {w.AMOUNT != null ? (
                                     fmtAmount(w.AMOUNT)
                                   ) : (
@@ -6804,6 +6874,7 @@ export function ProjectReportPageTwo() {
         </DialogContent>
       </Dialog>
 
+      {/*
       {activeTab === "byContractor" && contractorGroups.length > 1 && (
         <Popover
           open={jumpOpen}
@@ -6928,6 +6999,7 @@ export function ProjectReportPageTwo() {
           </PopoverContent>
         </Popover>
       )}
+      */}
       {showScrollTop && (
         <Button
           onClick={scrollToTop}
