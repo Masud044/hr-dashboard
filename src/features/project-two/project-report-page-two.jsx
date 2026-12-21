@@ -6338,6 +6338,11 @@ export function ProjectReportPageTwo() {
                     {contractorGroups.map((group) => {
                       const key = group.contractorId ?? "none";
                       const name = group.contractorName.trim();
+                      const shortName = name
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .join(" ");
                       const isActive = activeJumpKey === key;
                       return (
                         <button
@@ -6367,7 +6372,9 @@ export function ProjectReportPageTwo() {
                           >
                             {getInitials(name)}
                           </span>
-                          <span className="max-w-[200px] truncate">{name}</span>
+                          <span className="max-w-[200px] truncate">
+                            {shortName}
+                          </span>
                           <span className="text-[10px] text-muted-foreground tabular-nums">
                             {group.rows.length}
                           </span>
