@@ -5622,11 +5622,11 @@ export function ProjectReportPageTwo() {
     "Summary",
     `Project Expenses,${summary.projectExpenses}`,
     `Worker Cost,${summary.workerCost}`,
-    // HIDDEN: `Build Expenses,${summary.buildExpenses}`,
+    `Build Expenses,${summary.buildExpenses}`,
     `Builder Margin (${MARGIN_PERCENT}%),${summary.builderMargin}`,
     `GST,${summary.gst}`,
     `Total Builder Margin,${summary.totalBuilderMargin}`,
-    // HIDDEN: `Final Project Expenses,${summary.finalProjectExpenses}`,
+    `Up to date Project Expenses,${summary.finalProjectExpenses}`,
     `Collection/Received,${summary.collectionReceived}`,
     `Customer Paid,${summary.customerPaid}`,
     `Balance,${summary.balance}`,
@@ -6073,16 +6073,14 @@ export function ProjectReportPageTwo() {
                     {fmtAmount(summary.workerCost)}
                   </span>
                 </div>
-                {/* HIDDEN (client request): Build Expenses
-<div className="flex items-center h-14 justify-between px-4 py-2.5 bg-accent">
-  <span className="font-medium text-accent-foreground">
-    Build Expenses
-  </span>
-  <span className="font-semibold text-accent-foreground">
-    {fmtAmount(summary.buildExpenses)}
-  </span>
-</div>
-*/}
+                <div className="flex items-center h-14 justify-between px-4 py-2.5 bg-accent">
+                  <span className="font-medium text-accent-foreground">
+                    Build Expenses
+                  </span>
+                  <span className="font-semibold text-accent-foreground">
+                    {fmtAmount(summary.buildExpenses)}
+                  </span>
+                </div>
               </div>
 
               {/* Right column */}
@@ -6114,16 +6112,14 @@ export function ProjectReportPageTwo() {
                     {fmtAmount(summary.totalBuilderMargin)}
                   </span>
                 </div>
-                {/* HIDDEN (client request): Final Project Expenses
-<div className="flex items-center  h-14 justify-between px-4 py-2.5 bg-accent">
-  <span className="font-medium text-accent-foreground">
-    Final Project Expenses
-  </span>
-  <span className="font-semibold text-accent-foreground">
-    {fmtAmount(summary.finalProjectExpenses)}
-  </span>
-</div>
-*/}
+                <div className="flex items-center  h-14 justify-between px-4 py-2.5 bg-accent">
+                  <span className="font-medium text-accent-foreground">
+                    Up to date Project Expenses
+                  </span>
+                  <span className="font-semibold text-accent-foreground">
+                    {fmtAmount(summary.finalProjectExpenses)}
+                  </span>
+                </div>
               </div>
             </div>
 
